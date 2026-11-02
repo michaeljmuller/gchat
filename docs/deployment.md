@@ -170,10 +170,15 @@ relay, or a change to the relay (to-do.md).
    Caddy passes the event stream through without buffering. Nothing more is
    needed for it.
 5. Add a DNS record for gchat-relay.themullers.org that points to the host.
-6. Make sure that lingering is on for the user that runs Podman, so that the
-   relay starts again after a reboot:
+6. Make sure that the relay starts again after a reboot of the host. The user
+   that runs Podman needs lingering, and the service that starts the containers:
 
        loginctl enable-linger <user>
+       systemctl --user enable --now podman-restart.service
+
+   That service starts only containers with the restart policy "always". This
+   is the default in the compose file. Do not set RESTART_POLICY to another
+   value on the host.
 
 7. Make sure that the relay works:
 

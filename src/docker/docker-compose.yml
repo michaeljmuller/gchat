@@ -6,7 +6,11 @@ name: gchat
 # adds TLS and the gchat-relay.themullers.org vhost.
 services:
   relay:
-    restart: ${RESTART_POLICY:-unless-stopped}
+    # "always", not "unless-stopped", because the host runs rootless Podman.
+    # podman-restart.service starts containers again after a host reboot, and it
+    # selects only the containers whose policy is "always". To stop the relay from
+    # starting with Docker Desktop on a development Mac, set RESTART_POLICY=no.
+    restart: ${RESTART_POLICY:-always}
     build:
       # Repository root, so the image can record the running commit from .git.
       context: ../..
