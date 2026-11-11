@@ -73,7 +73,9 @@ requests behind each feature are in requirements.md.
   pointing-hand cursor.
 - Text can be selected. The context menu has Look Up, Copy and Services.
 - Images uploaded to Chat appear in the transcript, up to 360 by 270 points.
-  A click opens the image in Quick Look.
+  A click opens the image in Quick Look. An animated GIF plays, in the
+  transcript and above the message field. With Reduce Motion on (System
+  Settings > Accessibility > Display), it shows only its first frame.
 - Other uploaded files appear as a chip. A click opens the file in Quick
   Look.
 - The context menu of an image or a chip has Open and Save As.
@@ -119,7 +121,7 @@ requests behind each feature are in requirements.md.
   removes it. Return sends the image and the text together as one message,
   or the image alone. A second paste replaces the first image. When the
   clipboard holds text, Paste pastes the text, even if images came with it,
-  as from a web page.
+  as from a web page. A GIF stays a GIF, so that it still plays when sent.
 - An image that is being sent shows faded in the transcript until Google
   accepts it. If sending fails, Try Again does not upload the image again
   when the upload already worked.

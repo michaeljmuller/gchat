@@ -56,7 +56,6 @@ out:
   seems to have no dimensions. Store the dimensions after the first load.
 - Images from Google Drive stay as chips. Showing them needs a Drive read
   scope. Decide whether that scope is acceptable.
-- Animated GIFs show only their first frame. Quick Look plays them.
 - "Open with Preview" in Quick Look appears to put a copy in the Documents
   folder. Not verified yet.
 

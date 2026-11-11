@@ -99,23 +99,33 @@ struct ComposerFileView: View {
 }
 
 /// A small picture of an image that is not sent yet, or the file name for
-/// another kind of file.
+/// another kind of file. An animated GIF plays.
 struct FileThumbnail: View {
     let file: OutgoingFile
     let maxSize: CGSize
     private let image: NSImage?
+    private let isAnimated: Bool
 
     init(file: OutgoingFile, maxSize: CGSize) {
         self.file = file
         self.maxSize = maxSize
         self.image = file.isImage ? NSImage(data: file.data) : nil
+        self.isAnimated = file.isImage && AnimatedImage.isAnimatedGIF(file.data)
     }
 
     var body: some View {
         if let image {
-            Image(nsImage: image)
-                .resizable()
-                .scaledToFit()
+            Group {
+                if isAnimated {
+                    // An NSView has no aspect ratio of its own, so the frame gets one.
+                    AnimatedImage(image: image)
+                        .aspectRatio(image.size, contentMode: .fit)
+                } else {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                }
+            }
                 .frame(maxWidth: min(maxSize.width, image.size.width), maxHeight: min(maxSize.height, image.size.height))
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.separator) }
@@ -291,8 +301,9 @@ enum PastedFile {
         .urlReadingFileURLsOnly: true,
         .urlReadingContentsConformToTypes: [UTType.image.identifier],
     ]
+    private static let gifType = NSPasteboard.PasteboardType(UTType.gif.identifier)
     private static let imageTypes: [NSPasteboard.PasteboardType] = [
-        .png, NSPasteboard.PasteboardType(UTType.jpeg.identifier), .tiff,
+        gifType, .png, NSPasteboard.PasteboardType(UTType.jpeg.identifier), .tiff,
     ]
 
     /// Whether the clipboard may hold an image, without reading it. For the
@@ -313,6 +324,10 @@ enum PastedFile {
             return OutgoingFile(data: data, filename: url.lastPathComponent, contentType: type)
         }
         if pasteboard.string(forType: .string)?.isEmpty == false { return nil }
+        // GIF data first: the same image as PNG or TIFF has only its first frame.
+        if let data = pasteboard.data(forType: gifType) {
+            return OutgoingFile(data: data, filename: "Pasted image.gif", contentType: "image/gif")
+        }
         if let data = pasteboard.data(forType: .png) {
             return OutgoingFile(data: data, filename: "Pasted image.png", contentType: "image/png")
         }

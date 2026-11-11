@@ -5,6 +5,7 @@ import ImageIO
 import QuickLook
 import QuickLookUI
 import SwiftUI
+import UniformTypeIdentifiers
 import os
 
 // MARK: - Message text
@@ -247,12 +248,53 @@ enum PreviewLog {
     }
 }
 
+/// Plays an animated GIF. SwiftUI's Image shows only the first frame, and
+/// NSImageView plays all of them. With Reduce Motion on, it shows the first
+/// frame. Clicks go through to the SwiftUI view around it, which has the
+/// tap gesture and the context menu.
+struct AnimatedImage: NSViewRepresentable {
+    let image: NSImage
+
+    func makeNSView(context: Context) -> ClickThroughImageView {
+        let view = ClickThroughImageView()
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // The SwiftUI frame sets the size, not the size of the image.
+        for orientation in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            view.setContentCompressionResistancePriority(.defaultLow, for: orientation)
+            view.setContentHuggingPriority(.defaultLow, for: orientation)
+        }
+        view.image = image
+        return view
+    }
+
+    func updateNSView(_ view: ClickThroughImageView, context: Context) {
+        if view.image !== image { view.image = image }
+    }
+
+    /// Whether the file is a GIF with more than one frame.
+    nonisolated static func isAnimatedGIF(_ source: CGImageSource) -> Bool {
+        CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1
+    }
+
+    /// Whether the data is a GIF with more than one frame.
+    static func isAnimatedGIF(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return isAnimatedGIF(source)
+    }
+}
+
+final class ClickThroughImageView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// An image uploaded to Chat, shown in the transcript. Click to open it in
-/// Quick Look.
+/// Quick Look. An animated GIF plays.
 struct InlineImageView: View {
     let store: ChatStore
     let attachment: Attachment
     @State private var image: NSImage?
+    @State private var isAnimated = false
     @State private var pixelSize: CGSize?
     @State private var file: URL?
     @State private var failed = false
@@ -265,9 +307,15 @@ struct InlineImageView: View {
         Group {
             if let image, let pixelSize {
                 let size = Self.displaySize(for: pixelSize)
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
+                Group {
+                    if isAnimated {
+                        AnimatedImage(image: image)
+                    } else {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                    }
+                }
                     .frame(width: size.width, height: size.height)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
@@ -314,6 +362,7 @@ struct InlineImageView: View {
             }
             self.file = file
             pixelSize = thumbnail.pixelSize
+            isAnimated = thumbnail.isAnimated
             image = thumbnail.image
         } catch {
             failed = true
@@ -328,15 +377,20 @@ struct InlineImageView: View {
         return CGSize(width: max(natural.width * scale, 24), height: max(natural.height * scale, 24))
     }
 
-    /// Decodes a reduced copy off the main thread, so large photos do not stall scrolling.
-    private static func thumbnail(of file: URL) async -> (image: NSImage, pixelSize: CGSize)? {
+    /// Decodes a reduced copy off the main thread, so large photos do not stall
+    /// scrolling. An animated GIF is not reduced, because a reduced copy has
+    /// only one frame.
+    private static func thumbnail(of file: URL) async -> (image: NSImage, pixelSize: CGSize, isAnimated: Bool)? {
         let maxPixels = max(maxSize.width, maxSize.height) * 2
-        return await Task.detached(priority: .userInitiated) { () -> (NSImage, CGSize)? in
+        return await Task.detached(priority: .userInitiated) { () -> (NSImage, CGSize, Bool)? in
             guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                   let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
                   let height = properties[kCGImagePropertyPixelHeight] as? CGFloat
             else { return nil }
+            if AnimatedImage.isAnimatedGIF(source), let image = NSImage(contentsOf: file) {
+                return (image, CGSize(width: width, height: height), true)
+            }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
@@ -348,7 +402,7 @@ struct InlineImageView: View {
             let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
             // EXIF orientation can swap the stored width and height.
             let rotated = cgImage.width < cgImage.height && width > height
-            return (image, rotated ? CGSize(width: height, height: width) : CGSize(width: width, height: height))
+            return (image, rotated ? CGSize(width: height, height: width) : CGSize(width: width, height: height), false)
         }.value
     }
 }
