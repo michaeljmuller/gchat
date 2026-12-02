@@ -67,7 +67,7 @@ was built on October 14, 2026 (behavior.md, "Sending"; design.md,
 "Attachments"). Left:
 
 - Try the cases that design.md lists as not verified yet.
-- Drag and drop on the window, and a file dialog.
+- Drag and drop: see the next section. A file dialog is still left.
 - Files other than images: a row with the name and the size in the
   composer. The upload already takes any file.
 - More than one image in a message.
@@ -77,7 +77,45 @@ was built on October 14, 2026 (behavior.md, "Sending"; design.md,
 - "Send to the developer" in Problem reports, below, can use the upload.
 
 
-## Quick Look opens empty
+## Drag and drop into a conversation
+
+Requested by the owner on December 2, 2026. Not started.
+
+Goal: drag content onto a conversation to send it, as in Messages and
+Google Chat. Today an image goes in only by Paste.
+
+What to accept:
+
+- Image files from the Finder, and images dragged from other apps, such as
+  Photos, Preview and web browsers.
+- Text dragged into the composer. The text view may already do this; check
+  it.
+- Other files, when the composer can show and send them (the item "Files
+  other than images" above). Until then, refuse them so that the drop does
+  nothing, instead of failing at the upload.
+
+Where to drop:
+
+- The composer, and probably the whole transcript of the open
+  conversation. Show a highlight while something is dragged over the area
+  that accepts it.
+- No conversation open: refuse the drop.
+
+Work:
+
+- Reuse PastedFile in GChat/Views/ComposerView.swift. It already reads image
+  files and image data from a pasteboard, and keeps GIFs as GIFs. A drop
+  hands over a pasteboard in the same way.
+- In the composer, PastingTextView can accept the drop itself
+  (performDragOperation). Elsewhere, use onDrop in SwiftUI or a drop target
+  in AppKit.
+- The composer holds one file today. Decide what a drop of several images
+  does: send the first, refuse it, or wait for "More than one image in a
+  message" above.
+- A dragged image from a browser can be a link without file data. Decide
+  whether GChat downloads it or refuses it.
+- behavior.md, "Sending", describes Paste. Add drag and drop there.
+
 
 Seen by the owner on October 8, 2026, in the release and in a development
 build: a click on an image in the transcript opened an empty Quick Look

@@ -210,9 +210,10 @@ repository. Claim the port in the ports registry first.
 
 ## Updates
 
-Pull the repository, then run the command from step 3 again. Copies of GChat
-that are connected lose their stream and connect again. They catch up by
-refreshing, so no message is lost.
+On the host, run update.sh at the root of the repository. It stops the
+relay, pulls the repository, builds the image and starts the relay. Copies
+of GChat that are connected lose their stream and connect again. They catch
+up by refreshing, so no message is lost.
 
 
 ## Run it on a development Mac
