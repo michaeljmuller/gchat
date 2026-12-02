@@ -117,3 +117,39 @@ import Testing
         #expect(defaults.string(forKey: "pushSubscription") == nil)
     }
 }
+
+@Suite struct PushRetryTests {
+    @Test func reportsDownOnlyAfterThirtySecondsOfFailures() {
+        var retry = PushRetry()
+        let start = Date()
+        var down = retry.failed(at: start)
+        #expect(!down)
+        down = retry.failed(at: start.addingTimeInterval(29))
+        #expect(!down)
+        down = retry.failed(at: start.addingTimeInterval(30))
+        #expect(down)
+    }
+
+    @Test func waitsDoubleUpToFifteenMinutes() {
+        var retry = PushRetry()
+        for _ in 0..<20 { retry.waited() }
+        #expect(retry.delay == 15 * 60)
+        retry.restartWaits()
+        #expect(retry.delay == 1)
+    }
+
+    @Test func aStreamThatDropsAfterConnectingStartsANewRun() {
+        // Failures long ago, then a stream that was open for 40 minutes.
+        var retry = PushRetry()
+        let start = Date()
+        _ = retry.failed(at: start)
+        for _ in 0..<12 { retry.waited() }
+        retry.connected()
+        let drop = start.addingTimeInterval(40 * 60)
+        var down = retry.failed(at: drop)
+        #expect(!down)
+        #expect(retry.delay == 1)
+        down = retry.failed(at: drop.addingTimeInterval(30))
+        #expect(down)
+    }
+}

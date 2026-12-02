@@ -169,7 +169,9 @@ What GChat does:
   The wait between attempts doubles from 1 second up to 15 minutes, and
   there is no limit on the number of attempts. After a long failure, GChat
   can therefore take up to 15 minutes to find that the relay is back.
-  Polling covers that time.
+  Polling covers that time. Each time the stream opens, the waits start
+  again from 1 second, and a later drop starts a new 30 seconds before the
+  sidebar reports the relay as down.
 - When a message is sent or received while GChat waits to try again, it
   tries at once, and the waits start again from 1 second. The person is
   chatting, so prompt delivery matters, and Google can be reached. This

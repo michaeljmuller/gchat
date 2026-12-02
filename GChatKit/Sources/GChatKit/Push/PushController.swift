@@ -32,17 +32,14 @@ public final class PushController {
     private var retryWait: Task<Void, Never>?
     private var wasWokenEarly = false
     private var lastEarlyAttempt = Date.distantPast
+    private var retry = PushRetry()
 
     private static let log = Logger(subsystem: "org.themullers.gchat", category: "push")
     private static let subscriptionKey = "pushSubscription"
     private static let lifecyclePrefix = "google.workspace.events.subscription.v1."
     /// Renew when less than this is left of the 7 days that Google allows.
     private static let renewalMargin: TimeInterval = 2 * 24 * 3600
-    /// The wait between attempts doubles from 1 second up to this.
-    private static let longestRetryWait: TimeInterval = 15 * 60
     private static let earlyAttemptSpacing: TimeInterval = 60
-    /// How long the relay must be out of reach before the app says so.
-    private static let downAfter: TimeInterval = 30
 
     struct RelayRefused: Error {
         var status: Int
@@ -99,39 +96,31 @@ public final class PushController {
     }
 
     private func run() async {
-        var delay = 1.0
-        // When the current run of failures began. The sidebar reports the relay
-        // as down only after a while, so that a short interruption shows nothing.
-        var failingSince: Date?
+        retry = PushRetry()
         while !Task.isCancelled {
             do {
                 let subscription = try await ensureSubscription()
                 try await listen(to: subscription)
                 // The stream ended normally, for example for a new ID token.
-                delay = 1
-                failingSince = nil
             } catch is CancellationError {
                 break
             } catch {
                 Self.log.error("Push failed: \(String(describing: error), privacy: .public)")
-                let since = failingSince ?? Date()
-                failingSince = since
-                if Date().timeIntervalSince(since) >= Self.downAfter { store.isPushDown = true }
+                if retry.failed(at: Date()) { store.isPushDown = true }
             }
             store.isPushConnected = false
             if Task.isCancelled { break }
             // The wait is its own task, so that noteActivity can end it early.
-            let seconds = delay
+            let seconds = retry.delay
             let wait = Task<Void, Never> { _ = try? await Task.sleep(for: .seconds(seconds)) }
             retryWait = wait
             await wait.value
             retryWait = nil
             if wasWokenEarly {
-                // Start the waits again from the beginning.
                 wasWokenEarly = false
-                delay = 1
+                retry.restartWaits()
             } else {
-                delay = min(delay * 2, Self.longestRetryWait)
+                retry.waited()
             }
         }
         store.isPushConnected = false
@@ -207,6 +196,9 @@ public final class PushController {
         guard status == 200 else { throw RelayRefused(status: status) }
 
         Self.log.info("Connected to the relay")
+        // A failure of this stream starts a new run of failures, from the
+        // shortest wait, and is not reported as the relay being down.
+        retry.connected()
         store.isPushConnected = true
         store.isPushDown = false
         defer { store.isPushConnected = false }
@@ -248,5 +240,41 @@ public final class PushController {
         default:
             break
         }
+    }
+}
+
+/// The waits between attempts to reach the relay, and when to report it down.
+struct PushRetry {
+    /// The wait between attempts doubles from 1 second up to this.
+    static let longestWait: TimeInterval = 15 * 60
+    /// How long the relay must be out of reach before the app says so.
+    static let downAfter: TimeInterval = 30
+
+    private(set) var delay: TimeInterval = 1
+    /// When the current run of failures began. The sidebar reports the relay
+    /// as down only after a while, so that a short interruption shows nothing.
+    private(set) var failingSince: Date?
+
+    /// The stream opened: the next failure starts a new run.
+    mutating func connected() {
+        delay = 1
+        failingSince = nil
+    }
+
+    /// Records a failed attempt. True if the relay is now to be reported down.
+    mutating func failed(at now: Date) -> Bool {
+        let since = failingSince ?? now
+        failingSince = since
+        return now.timeIntervalSince(since) >= Self.downAfter
+    }
+
+    /// The wait ended without an early wake: the next wait is twice as long.
+    mutating func waited() {
+        delay = min(delay * 2, Self.longestWait)
+    }
+
+    /// The person is chatting: start the waits again from the beginning.
+    mutating func restartWaits() {
+        delay = 1
     }
 }
