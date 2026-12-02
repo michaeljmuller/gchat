@@ -150,8 +150,14 @@ requests behind each feature are in requirements.md.
   Google does not list such conversations, so GChat remembers the ones it
   started.
 - The list is the organization's directory, up to 2000 people.
+- Each person shows their email when GChat knows it. When two people in
+  the list have the same name and no email is known, each shows their most
+  recent conversation instead, or "No conversations". One person can have
+  two accounts, and an existing chat has only one of them.
 - If the organization does not let apps read its directory, the list has the
-  people from existing conversations only. A yellow triangle then shows at
+  people from existing conversations only. Conversations that never had a
+  message do not count: Google lists some of those, with accounts that
+  nobody uses. A yellow triangle then shows at
   the top of the sheet. A click on it opens a panel that explains the reason
   and shows Google's error. The close button, or a second click on the
   triangle, closes the panel.

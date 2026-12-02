@@ -295,6 +295,12 @@ public final class ChatStore {
         partners[space.name].flatMap { profiles[$0] }
     }
 
+    /// The most recently active direct message or group chat with a person.
+    /// Tells apart two people with the same name when no email is known.
+    public func lastConversation(with user: String) -> Space? {
+        spaces.first { partners[$0.name] == user || groupMembers[$0.name]?.contains(user) == true }
+    }
+
     public func transcript(for name: String) -> Transcript {
         transcripts[name] ?? Transcript()
     }
@@ -451,7 +457,9 @@ public final class ChatStore {
     public var contacts: [Profile] {
         guard directoryError != nil else { return directory }
         var users: Set<String> = []
-        for space in spaces {
+        // A conversation that has never had a message is no sign that someone
+        // is a contact. Google lists some, with accounts nobody uses.
+        for space in spaces where space.hasHadMessages {
             if let partner = partners[space.name] { users.insert(partner) }
             users.formUnion(groupMembers[space.name] ?? [])
         }
@@ -641,38 +649,11 @@ public final class ChatStore {
             selection = existing.name
             return
         }
-        let space: Space
-        do {
-            space = try await chat.createGroupChat(with: users.sorted())
-        } catch let error as APIError where error.status == 400 {
-            // Google can refuse a second group chat with the same people. The
-            // existing one may be recorded with fewer members than it has.
-            guard let found = await findGroupChat(with: users) else { throw error }
-            selection = found
-            return
-        }
+        let space = try await chat.createGroupChat(with: users.sorted())
         for person in people { profiles[person.user] = profiles[person.user] ?? person }
         setGroupMembers(users, for: space.name)
         setTitle(Self.groupTitle(people.compactMap { $0.displayName ?? $0.email }), for: space.name)
         adopt(space)
-    }
-
-    /// A listed group chat with exactly these members, by a fresh read of the
-    /// members of each group chat whose recorded members are unknown or are
-    /// some of these people. Records what it reads.
-    private func findGroupChat(with users: Set<String>) async -> String? {
-        let candidates = spaces.filter { space in
-            guard space.kind == .groupChat else { return false }
-            guard let recorded = groupMembers[space.name] else { return true }
-            return recorded.isSubset(of: users)
-        }
-        for space in candidates.prefix(20) {
-            guard let members = try? await chat.listMembers(of: space.name), members.count < 100 else { continue }
-            let others = Set(members.compactMap(\.member).filter { $0.name != me?.user && !$0.isBot }.map(\.name))
-            setGroupMembers(others, for: space.name)
-            if others == users { return space.name }
-        }
-        return nil
     }
 
     /// Selects a conversation that was just found or created, adding it to the list if needed.

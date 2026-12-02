@@ -19,6 +19,23 @@ struct NewConversationSheet: View {
         }
     }
 
+    /// Names that more than one person has, such as one person with two accounts.
+    private var sharedNames: Set<String> {
+        let names = store.contacts.compactMap(\.displayName)
+        return Set(Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }.keys)
+    }
+
+    /// Tells apart people with the same name: the email when known, otherwise
+    /// the person's most recent conversation.
+    private func hint(for person: Profile, shared: Set<String>) -> String? {
+        if let email = person.email, person.displayName != nil { return email }
+        guard let name = person.displayName, shared.contains(name) else { return nil }
+        guard let space = store.lastConversation(with: person.user) else { return "No conversations" }
+        let title = store.title(for: space)
+        guard let time = space.lastActiveTime else { return "Last chat: \(title)" }
+        return "Last chat: \(title), \(time.formatted(.relative(presentation: .named)))"
+    }
+
     /// In directory order, including people the search currently hides.
     private var selected: [Profile] {
         store.contacts.filter { selection.contains($0.user) }
@@ -54,8 +71,9 @@ struct NewConversationSheet: View {
 
             Divider()
 
+            let shared = sharedNames
             List(people, id: \.user, selection: $selection) { person in
-                PersonRow(person: person)
+                PersonRow(person: person, hint: hint(for: person, shared: shared))
             }
             .environment(\.defaultMinListRowHeight, 22)
             .contextMenu(forSelectionType: String.self) { _ in
@@ -153,14 +171,16 @@ struct NewConversationSheet: View {
 
 private struct PersonRow: View {
     let person: Profile
+    /// The email, or for a name that more than one person has, another clue.
+    let hint: String?
 
     var body: some View {
         let name = person.displayName ?? person.email ?? "Unknown"
         HStack(spacing: 8) {
             AvatarView(url: person.photoURL, name: name, size: 18)
             Text(name).lineLimit(1)
-            if let email = person.email, person.displayName != nil {
-                Text(email)
+            if let hint {
+                Text(hint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

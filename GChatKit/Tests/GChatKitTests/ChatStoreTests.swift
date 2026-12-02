@@ -177,10 +177,19 @@ import Testing
 
     @Test func namesFromChatAreUsedWhenPeopleLookupsReturnNone() async throws {
         chat.update { state in
-            state.spaces = [Space(name: "spaces/dm", spaceType: "DIRECT_MESSAGE", lastActiveTime: now)]
+            state.spaces = [
+                Space(name: "spaces/dm", spaceType: "DIRECT_MESSAGE", lastActiveTime: now),
+                // Never used: Google gives it a last activity time of 1970.
+                Space(name: "spaces/unused", spaceType: "DIRECT_MESSAGE",
+                      lastActiveTime: Date(timeIntervalSince1970: 0)),
+            ]
             state.members["spaces/dm"] = [
                 Membership(member: User(name: "users/me-id", type: "HUMAN")),
                 Membership(member: User(name: "users/cy", displayName: "Cy Example", type: "HUMAN")),
+            ]
+            state.members["spaces/unused"] = [
+                Membership(member: User(name: "users/me-id", type: "HUMAN")),
+                Membership(member: User(name: "users/cy2", displayName: "Cy Example", type: "HUMAN")),
             ]
         }
         let store = ChatStore(chat: chat, people: FakePeople(hidesNames: true), defaults: defaults)
@@ -189,8 +198,9 @@ import Testing
 
         #expect(await eventually { store.title(for: dm) == "Cy Example" })
         #expect(await eventually { store.isDirectoryBlocked })
-        // The fallback list for new conversations has the person, with the name from Chat.
-        #expect(await eventually { store.contacts.map(\.displayName) == ["Cy Example"] })
+        // The fallback list for new conversations has the person, with the name from Chat,
+        // and not the account from the conversation that never had a message.
+        #expect(await eventually { store.contacts.map(\.user) == ["users/cy"] })
         #expect(store.name(for: User(name: "users/cy", type: "HUMAN")) == "Cy Example")
     }
 
@@ -553,27 +563,15 @@ import Testing
         #expect(second.alertMessage == nil)
     }
 
-    @Test func refusedGroupChatFindsTheExistingOne() async throws {
-        func member(_ user: String) -> Membership { Membership(member: User(name: user, type: "HUMAN")) }
-        chat.update { state in
-            // Zed is only invited, and Google's member list left him out.
-            state.members["spaces/group"] = [member("users/me-id"), member("users/bob")]
-        }
+    @Test func lastConversationWithAPerson() async throws {
         let store = await makeStore()
-        chat.update { $0.spaces.append(Space(name: "spaces/group", spaceType: "GROUP_CHAT", lastActiveTime: now)) }
-        await store.refreshSpaces()
         #expect(await eventually { store.directory.count == 3 })
-        let group = try #require(store.space(named: "spaces/group"))
-        #expect(await eventually { store.title(for: group) == "Bob" })
+        #expect(await eventually { store.lastConversation(with: "users/ann")?.name == "spaces/dm" })
+        #expect(store.lastConversation(with: "users/bob") == nil)
 
-        chat.update { state in
-            state.members["spaces/group"] = [member("users/me-id"), member("users/bob"), member("users/zed")]
-            state.createGroupError = APIError(status: 400, message: "Invalid membership state")
-        }
         let people = store.directory.filter { $0.user != "users/ann" }
         await store.startConversation(with: people)
-        #expect(store.selection == "spaces/group")
-        #expect(store.alertMessage == nil)
+        #expect(store.lastConversation(with: "users/bob")?.name == "spaces/new-1")
     }
 
     @Test func startingAConversationCreatesAndKeepsIt() async throws {

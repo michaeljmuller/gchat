@@ -26,6 +26,13 @@ public struct Space: Codable, Identifiable, Hashable, Sendable {
         kind == .space && spaceThreadingState == "UNTHREADED_MESSAGES"
     }
 
+    /// False for a conversation that has never had a message. Google lists
+    /// some of those, with a last activity time of January 1, 1970.
+    public var hasHadMessages: Bool {
+        guard let lastActiveTime else { return true }
+        return lastActiveTime > Date(timeIntervalSince1970: 0).addingTimeInterval(86_400)
+    }
+
     public init(
         name: String, spaceType: String? = nil, displayName: String? = nil,
         lastActiveTime: Date? = nil, singleUserBotDm: Bool? = nil, spaceThreadingState: String? = nil
