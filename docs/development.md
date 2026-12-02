@@ -81,6 +81,19 @@ macOS for the app:
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f build/Build/Products/Debug/GChat.app
 
 
+## Remove build copies
+
+Spotlight shows each copy of GChat that exists on the Mac, and each is named
+GChat. To leave only the installed copy, quit the Debug build, then run:
+
+    scripts/clean-build-copies.sh
+
+The script deletes the Debug app and the exported release app in build/,
+and removes them from the Launch Services register, where Spotlight finds
+apps. The build caches stay. Removing a copy from the register without
+deleting it does not work: macOS adds it again within seconds.
+
+
 ## Review a change
 
 The owner uses the released app every day and switches to a Debug build
