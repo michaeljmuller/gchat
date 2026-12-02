@@ -68,7 +68,8 @@ is not published yet. The check can run alone. With --no-publish or
    build records the commit ID, the number of commits and the time of the
    commit for the About window, and copies the release notes into the app.
    The number of commits is also the version that macOS and the updater
-   use.
+   use. The archive step leaves a copy of the app in build/release-derived.
+   The script deletes it, so that Spotlight does not offer it.
 3. Exports the app, signed with the Developer ID Application certificate,
    with a secure timestamp and the hardened runtime.
 4. Makes a disk image with the app and a link to /Applications, and signs it.

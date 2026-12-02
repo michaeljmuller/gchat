@@ -100,6 +100,12 @@ xcodebuild -project GChat.xcodeproj -scheme GChat -configuration Release \
     MARKETING_VERSION="$build_number" CURRENT_PROJECT_VERSION="$build_number" \
     GCHAT_RELEASE_NOTES="$notes" \
     -quiet archive
+# The archive step also leaves a copy of the app in build/release-derived.
+# Spotlight would offer it, so delete it and remove it from the register.
+leftover="$(pwd)/build/release-derived/Build/Intermediates.noindex/ArchiveIntermediates/GChat/InstallationBuildProductsLocation/Applications/GChat.app"
+rm -rf "$leftover"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -u "$leftover" 2>/dev/null || true
 
 echo "Signing with Developer ID"
 xcodebuild -exportArchive -archivePath "$out/GChat.xcarchive" \

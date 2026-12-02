@@ -88,8 +88,9 @@ GChat. To leave only the installed copy, quit the Debug build, then run:
 
     scripts/clean-build-copies.sh
 
-The script deletes the Debug app and the exported release app in build/,
-and removes them from the Launch Services register, where Spotlight finds
+The script deletes the Debug app, the exported release app, and the copy
+that the archive step of a release leaves in build/release-derived. It
+removes them from the Launch Services register, where Spotlight finds
 apps. The build caches stay. Removing a copy from the register without
 deleting it does not work: macOS adds it again within seconds.
 

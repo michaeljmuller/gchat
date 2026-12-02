@@ -5,7 +5,8 @@
 #
 #   scripts/clean-build-copies.sh
 #
-# Deletes the Debug app and the exported release app only. The rest of
+# Deletes the Debug app, the exported release app and the copy that the
+# archive step leaves, if a release stopped before deleting it. The rest of
 # build/, including the build caches, stays. The next build brings the Debug
 # copy back.
 set -euo pipefail
@@ -18,6 +19,7 @@ root=$(pwd)
 copies=(
     "build/Build/Products/Debug/GChat.app"
     "build/release/export/GChat.app"
+    "build/release-derived/Build/Intermediates.noindex/ArchiveIntermediates/GChat/InstallationBuildProductsLocation/Applications/GChat.app"
 )
 
 if pgrep -f "$root/build/.*/GChat.app/Contents/MacOS/GChat" >/dev/null; then
