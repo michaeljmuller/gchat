@@ -122,9 +122,13 @@ public final class ChatStore {
     /// Users the People API reports as not found, which is how deleted accounts appear.
     private var missingUsers: Set<String>
 
-    /// Direct messages created here that have no messages yet. The server leaves
-    /// those out of the conversation list.
-    @ObservationIgnored private var localSpaces: [String: Space] = [:]
+    /// Direct messages and group chats created here that have no messages yet.
+    /// The server leaves those out of the conversation list. Kept across
+    /// launches: Google can refuse to create a second group chat with the same
+    /// people, so a forgotten one could not be opened again.
+    @ObservationIgnored private var localSpaces: [String: Space] = [:] {
+        didSet { defaults.set(try? JSONEncoder().encode(localSpaces), forKey: Keys.localSpaces) }
+    }
     @ObservationIgnored private var profileRequests: Set<String> = []
     @ObservationIgnored private var titleAttempts: Set<String> = []
     @ObservationIgnored private var typeAttempts: Set<String> = []
@@ -153,6 +157,7 @@ public final class ChatStore {
         static let profiles = "profiles"
         static let missingUsers = "missingUsers"
         static let cacheOwner = "cacheOwner"
+        static let localSpaces = "localSpaces"
     }
 
     private static let deletedName = "Deleted User"
@@ -187,6 +192,8 @@ public final class ChatStore {
         self.missingUsers = Set(defaults.stringArray(forKey: Keys.missingUsers) ?? [])
         self.profiles = defaults.data(forKey: Keys.profiles)
             .flatMap { try? JSONDecoder().decode([String: Profile].self, from: $0) } ?? [:]
+        self.localSpaces = defaults.data(forKey: Keys.localSpaces)
+            .flatMap { try? JSONDecoder().decode([String: Space].self, from: $0) } ?? [:]
     }
 
     /// The cached names, titles and members belong to one account. When another
@@ -200,9 +207,11 @@ public final class ChatStore {
         checkedTypes = [:]
         profiles = [:]
         missingUsers = []
+        localSpaces = [:]
         selection = nil
         for key in [
             Keys.titles, Keys.partners, Keys.groupMembers, Keys.checkedTypes, Keys.profiles, Keys.missingUsers,
+            Keys.localSpaces,
         ] {
             defaults.removeObject(forKey: key)
         }
@@ -632,11 +641,38 @@ public final class ChatStore {
             selection = existing.name
             return
         }
-        let space = try await chat.createGroupChat(with: users.sorted())
+        let space: Space
+        do {
+            space = try await chat.createGroupChat(with: users.sorted())
+        } catch let error as APIError where error.status == 400 {
+            // Google can refuse a second group chat with the same people. The
+            // existing one may be recorded with fewer members than it has.
+            guard let found = await findGroupChat(with: users) else { throw error }
+            selection = found
+            return
+        }
         for person in people { profiles[person.user] = profiles[person.user] ?? person }
         setGroupMembers(users, for: space.name)
         setTitle(Self.groupTitle(people.compactMap { $0.displayName ?? $0.email }), for: space.name)
         adopt(space)
+    }
+
+    /// A listed group chat with exactly these members, by a fresh read of the
+    /// members of each group chat whose recorded members are unknown or are
+    /// some of these people. Records what it reads.
+    private func findGroupChat(with users: Set<String>) async -> String? {
+        let candidates = spaces.filter { space in
+            guard space.kind == .groupChat else { return false }
+            guard let recorded = groupMembers[space.name] else { return true }
+            return recorded.isSubset(of: users)
+        }
+        for space in candidates.prefix(20) {
+            guard let members = try? await chat.listMembers(of: space.name), members.count < 100 else { continue }
+            let others = Set(members.compactMap(\.member).filter { $0.name != me?.user && !$0.isBot }.map(\.name))
+            setGroupMembers(others, for: space.name)
+            if others == users { return space.name }
+        }
+        return nil
     }
 
     /// Selects a conversation that was just found or created, adding it to the list if needed.

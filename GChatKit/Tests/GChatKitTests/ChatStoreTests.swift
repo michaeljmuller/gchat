@@ -536,6 +536,46 @@ import Testing
         #expect(chat.update { $0.created }.count == 1)
     }
 
+    @Test func anEmptyGroupChatIsKeptAcrossLaunches() async throws {
+        let first = await makeStore()
+        #expect(await eventually { first.directory.count == 3 })
+        let people = first.directory.filter { $0.user != "users/ann" }
+        await first.startConversation(with: people)
+        #expect(first.selection == "spaces/new-1")
+
+        // The server does not list it, and would refuse to create it again.
+        chat.update { $0.createGroupError = APIError(status: 400, message: "Invalid membership state") }
+        let second = ChatStore(chat: chat, people: FakePeople(), defaults: defaults)
+        await second.refreshSpaces()
+        #expect(second.space(named: "spaces/new-1") != nil)
+        await second.startConversation(with: people)
+        #expect(second.selection == "spaces/new-1")
+        #expect(second.alertMessage == nil)
+    }
+
+    @Test func refusedGroupChatFindsTheExistingOne() async throws {
+        func member(_ user: String) -> Membership { Membership(member: User(name: user, type: "HUMAN")) }
+        chat.update { state in
+            // Zed is only invited, and Google's member list left him out.
+            state.members["spaces/group"] = [member("users/me-id"), member("users/bob")]
+        }
+        let store = await makeStore()
+        chat.update { $0.spaces.append(Space(name: "spaces/group", spaceType: "GROUP_CHAT", lastActiveTime: now)) }
+        await store.refreshSpaces()
+        #expect(await eventually { store.directory.count == 3 })
+        let group = try #require(store.space(named: "spaces/group"))
+        #expect(await eventually { store.title(for: group) == "Bob" })
+
+        chat.update { state in
+            state.members["spaces/group"] = [member("users/me-id"), member("users/bob"), member("users/zed")]
+            state.createGroupError = APIError(status: 400, message: "Invalid membership state")
+        }
+        let people = store.directory.filter { $0.user != "users/ann" }
+        await store.startConversation(with: people)
+        #expect(store.selection == "spaces/group")
+        #expect(store.alertMessage == nil)
+    }
+
     @Test func startingAConversationCreatesAndKeepsIt() async throws {
         let store = await makeStore()
         #expect(await eventually { store.directory.count == 3 })

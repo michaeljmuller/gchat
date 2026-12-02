@@ -145,7 +145,10 @@ requests behind each feature are in requirements.md.
   chat. Chat starts it and Cancel closes the sheet. A double-click on a
   person starts a direct message.
 - If a direct message with that person exists, or a group chat with exactly
-  those people, GChat opens it. GChat matches people by user ID.
+  those people, GChat opens it. GChat matches people by user ID. This
+  includes a conversation that has no messages yet, after GChat restarts.
+  Google does not list such conversations, so GChat remembers the ones it
+  started.
 - The list is the organization's directory, up to 2000 people.
 - If the organization does not let apps read its directory, the list has the
   people from existing conversations only. A yellow triangle then shows at

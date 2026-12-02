@@ -80,6 +80,8 @@ final class FakeChat: ChatService, @unchecked Sendable {
         /// Direct messages that exist on the server but have no messages, keyed by user.
         var existingDMs: [String: Space] = [:]
         var created: [String] = []
+        /// What creating a group chat answers instead of a new one, when set.
+        var createGroupError: APIError?
         /// What a request for one conversation answers, where it differs from the list.
         var details: [String: Space] = [:]
         var detailCalls: [String] = []
@@ -208,7 +210,8 @@ final class FakeChat: ChatService, @unchecked Sendable {
     }
 
     func createGroupChat(with users: [String]) async throws -> Space {
-        update { state in
+        if let error = update({ $0.createGroupError }) { throw error }
+        return update { state in
             state.created.append(users.joined(separator: "+"))
             return Space(name: "spaces/new-\(state.created.count)", spaceType: "GROUP_CHAT")
         }

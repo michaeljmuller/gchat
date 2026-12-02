@@ -160,8 +160,14 @@ public struct ChatAPI: ChatService {
             var nextPageToken: String?
         }
         // One page is enough: this is only used to title direct messages and group chats.
+        // Invited members are left out unless asked for. Someone added to a new group
+        // chat stays invited until they open it, and without them the group's
+        // recorded members no longer match the people it was started with.
         let page: Page = try await client.send(
-            "GET", url("\(space)/members", [URLQueryItem(name: "pageSize", value: "100")]))
+            "GET", url("\(space)/members", [
+                URLQueryItem(name: "pageSize", value: "100"),
+                URLQueryItem(name: "showInvited", value: "true"),
+            ]))
         return page.memberships ?? []
     }
 
